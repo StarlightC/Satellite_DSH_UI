@@ -914,6 +914,37 @@ test('real installed bundle version gates the editor, with retry after lookup fa
 })
 
 
+test('DSH 0.3 checks one options argument on both initial read and save', async () => {
+  const state = settingsHost(DEFAULT_VALUE)
+  const calls = []
+  const pluginManager = { async listBundles(...args) {
+    calls.push(args)
+    if (args.length !== 1) throw new Error('client api: pluginManager/listBundles expected 1 argument(s), got 0')
+    return { ok: true, value: [{ name: 'satellite', installed: true, enabled: true, version: '0.2.16' }] }
+  } }
+  const app = await mount({ configForms: state.configForms, remote: { ...catalogRemote, pluginManager } })
+  assert.ok(roleCards(app.tree()).length > 0)
+  findAll(app.tree(), 'select')[1].props.onChange({ target: { value: 'deepseek-v4-pro' } })
+  buttonByText(app.tree(), 'satellite-ui:save').props.onClick()
+  await tick()
+  assert.equal(state.writes.length, 1)
+  assert.ok(calls.length >= 2)
+  for (const args of calls) assert.deepEqual(JSON.parse(JSON.stringify(args)), [{ names: ['satellite'] }])
+})
+
+test('only the legacy gateway arity error triggers a zero-argument lookup', async () => {
+  const state = settingsHost(DEFAULT_VALUE)
+  const calls = []
+  const pluginManager = { async listBundles(...args) {
+    calls.push(args.length)
+    if (args.length) throw new Error('client api: pluginManager/listBundles expected 0 argument(s), got 1')
+    return { ok: true, value: [{ name: 'satellite', installed: true, enabled: true, version: '0.2.16' }] }
+  } }
+  const app = await mount({ configForms: state.configForms, remote: { ...catalogRemote, pluginManager } })
+  assert.ok(roleCards(app.tree()).length > 0)
+  assert.deepEqual(calls, [1, 0])
+})
+
 test('offline version lookup blocks editing and retries without any settings write', async () => {
   const state = settingsHost(DEFAULT_VALUE)
   let offline = true
@@ -922,7 +953,7 @@ test('offline version lookup blocks editing and retries without any settings wri
     return { ok: true, value: [{ name: 'satellite', version: '0.2.0', installed: true, enabled: true }] }
   } } }
   const app = await mount({ configForms: state.configForms, remote })
-  assert.ok(text(app.tree()).includes('satellite-ui:compatFailed'))
+  assert.ok(text(app.tree()).includes('satellite-ui:compatUnavailable'))
   assert.equal(roleCards(app.tree()).length, 0)
   offline = false
   buttonByText(app.tree(), 'satellite-ui:retryCompatibility').props.onClick()

@@ -127,7 +127,7 @@ interface Catalog {
  */
 interface Surface {
   readRoles(): Promise<unknown>
-  compatible(): Promise<boolean>
+  compatible(): Promise<Compatibility>
   read(): Reading | undefined
   mutate(value: RouteEntry[], revision: number | undefined): Promise<boolean>
   subscribe(listener: () => void): () => void
@@ -431,7 +431,7 @@ function SatelliteRoutesSection(
   const [catalogAgain, setCatalogAgain] = useState(0)
   const [roles, setRoles] = useState<RolesState>({ status: 'loading' })
   const [rolesAgain, setRolesAgain] = useState(0)
-  const [compatible, setCompatible] = useState<boolean | undefined>()
+  const [compatible, setCompatible] = useState<Compatibility>()
   const [compatAgain, setCompatAgain] = useState(0)
   const mounted = useRef(false)
   const acting = useRef(false)
@@ -489,7 +489,7 @@ function SatelliteRoutesSection(
   useEffect(() => {
     let live = true
     setCompatible(undefined)
-    void surface.compatible().then((ok) => { if (live) setCompatible(ok) }, () => { if (live) setCompatible(false) })
+    void surface.compatible().then((ok) => { if (live) setCompatible(ok) }, () => { if (live) setCompatible('compatUnavailable') })
     return () => { live = false }
   }, [surface, reading?.snapshot.revision, compatAgain])
 
@@ -498,8 +498,9 @@ function SatelliteRoutesSection(
     acting.current = true
     setState('busy')
     try {
-      if (!await surface.compatible().catch(() => false)) {
-        if (mounted.current) setCompatible(false)
+      const status = await surface.compatible().catch(() => 'compatUnavailable' as const)
+      if (status !== 'supported') {
+        if (mounted.current) setCompatible(status)
         throw new Error('Unsupported Satellite version')
       }
       if (!await surface.mutate(value, revision)) throw new Error('Settings write refused')
@@ -608,7 +609,7 @@ function SatelliteRoutesSection(
   if (!hasRouteSurface(values) || snapshot.base === undefined) return panel('unavailable', t('unsupported'), 'satellite-ui__notice')
   if (reading.inheritance !== 'supported') return panel('unsupported-inheritance', t(reading.inheritance === 'different' ? 'layeredRoutes' : 'defaultsUnavailable'), 'satellite-ui__error')
   if (compatible === undefined) return panel('loading', t('compatLoading'), 'satellite-ui__notice')
-  if (!compatible) return <div className="satellite-ui">{header}<p role="alert">{t('compatFailed')}</p><button type="button" onClick={() => setCompatAgain((value) => value + 1)}>{t('retryCompatibility')}</button></div>
+  if (compatible !== 'supported') return <div className="satellite-ui">{header}<p role="alert">{t(compatible)}</p><button type="button" onClick={() => setCompatAgain((value) => value + 1)}>{t('retryCompatibility')}</button></div>
   if (snapshot?.writable === false) return panel('read-only', t('readOnly'), 'satellite-ui__notice')
 
   const status = state === 'saved'
@@ -881,19 +882,36 @@ function pathWarnings(draft: ExecutionDraft): ExecutionField[] {
 }
 
 interface AndroidSurface {
-  compatible(): Promise<boolean>
+  compatible(): Promise<Compatibility>
   read(): AndroidReading | undefined
   mutate(ops: readonly ScopeOp[], revision: number | undefined): Promise<boolean>
   subscribe(listener: () => void): () => void
 }
 
-/** 已安装 bundle 的版本门，两节共用。 */
-async function bundleCompatible(ctx: Context): Promise<boolean> {
-  const manager = ctx.get('remote.pluginManager') as { listBundles(): Promise<{ ok: boolean; value?: Array<{ name: string; version?: string; installed: boolean; enabled: boolean }> }> } | undefined
-  if (!manager) return false
-  const response = await manager.listBundles()
-  const main = response.ok ? response.value?.find((entry) => entry.name === 'satellite') : undefined
-  return main?.installed === true && main.enabled === true && satisfiesRange(main.version)
+type Compatibility = 'supported' | 'compatFailed' | 'compatUnavailable'
+
+/** DSH 0.3 checks the argument count before dispatch, even for optional options. */
+async function bundleCompatible(ctx: Context): Promise<Compatibility> {
+  const manager = ctx.get('remote.pluginManager') as {
+    listBundles(options?: { names: string[] }): Promise<{
+      ok: boolean
+      value?: Array<{ name: string; version?: string; installed: boolean; enabled: boolean }>
+    }>
+  } | undefined
+  if (!manager) return 'compatUnavailable'
+  let response
+  try {
+    response = await manager.listBundles({ names: ['satellite'] })
+  } catch (error) {
+    // Only the 0.2 gateway's local arity rejection warrants a second call.
+    if ((error as Error | null)?.message !== 'client api: pluginManager/listBundles expected 0 argument(s), got 1') throw error
+    response = await manager.listBundles()
+  }
+  if (!response.ok || !Array.isArray(response.value)) return 'compatUnavailable'
+  const main = response.value.find((entry) => entry.name === 'satellite')
+  if (main?.installed !== true || main.enabled !== true) return 'compatFailed'
+  if (!main.version) return 'compatUnavailable'
+  return satisfiesRange(main.version) ? 'supported' : 'compatFailed'
 }
 
 function createAndroidSurface(ctx: Context): AndroidSurface {
@@ -947,7 +965,7 @@ function AndroidExecutionSection(
   const [draft, setDraft] = useState<ExecutionDraft>()
   const draftRevision = useRef<number | undefined>(undefined)
   const [state, setState] = useState<'idle' | 'busy' | 'saved' | 'failed'>('idle')
-  const [compatible, setCompatible] = useState<boolean | undefined>()
+  const [compatible, setCompatible] = useState<Compatibility>()
   const [compatAgain, setCompatAgain] = useState(0)
   const mounted = useRef(false)
   const acting = useRef(false)
@@ -976,7 +994,7 @@ function AndroidExecutionSection(
   useEffect(() => {
     let live = true
     setCompatible(undefined)
-    void surface.compatible().then((ok) => { if (live) setCompatible(ok) }, () => { if (live) setCompatible(false) })
+    void surface.compatible().then((ok) => { if (live) setCompatible(ok) }, () => { if (live) setCompatible('compatUnavailable') })
     return () => { live = false }
   }, [surface, reading?.snapshot.revision, compatAgain])
 
@@ -985,8 +1003,9 @@ function AndroidExecutionSection(
     acting.current = true
     setState('busy')
     try {
-      if (!await surface.compatible().catch(() => false)) {
-        if (mounted.current) setCompatible(false)
+      const status = await surface.compatible().catch(() => 'compatUnavailable' as const)
+      if (status !== 'supported') {
+        if (mounted.current) setCompatible(status)
         throw new Error('Unsupported Satellite version')
       }
       if (!await surface.mutate(ops, revision)) throw new Error('Settings write refused')
@@ -1042,10 +1061,10 @@ function AndroidExecutionSection(
   if (snapshot?.status !== 'ready') return panel('unavailable', t('settingsUnavailable'), 'satellite-ui__notice')
   if (reading.declaresExecution !== true) return panel('unsupported', t('androidUnsupported'), 'satellite-ui__notice')
   if (compatible === undefined) return panel('loading', t('compatLoading'), 'satellite-ui__notice')
-  if (!compatible) {
+  if (compatible !== 'supported') {
     return <div className="satellite-ui">
       {header}
-      <p role="alert">{t('compatFailed')}</p>
+      <p role="alert">{t(compatible)}</p>
       <button type="button" onClick={() => setCompatAgain((value) => value + 1)}>{t('retryCompatibility')}</button>
     </div>
   }
