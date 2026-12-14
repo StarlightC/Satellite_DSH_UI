@@ -5,28 +5,13 @@ package.
 
 ## Scope and requirements
 
-- Node.js `>=24.9.0`; the Harness installation range is `>=0.2.2-alpha.3 <0.4.0` (adds `0.3.x` support), including `0.2.2-rc.1`. It is not pinned to a single host version or source commit.
-- Installed, enabled `satellite` at a stable version `>=0.2.0 <0.3.0`. Older `0.1.x`
-  releases are not supported. Install the
-  functional plugin from its GitHub repository first: it is not distributed through npm.
-  It is required at runtime: the Host half refuses to load when `satellite` is missing or
-  outside the range, so it has to be resolvable wherever this package is installed.
-- Changes affect **the entire current profile**, not just the open project.
+- Node.js `>=24.9.0` and DeepSeek Harness 0.2.x (from `0.2.2-alpha.3`) or 0.3.x (including `0.3.0-rc.1`).
+- Install and enable a stable **Satellite plugin** 0.2.x from GitHub first, then install and enable **satellite-ui** in the same profile through **Plugins**. For DSH 0.3.x, update both packages together.
+- Changes affect **the entire current profile**.
 
-The type/build and headless contract checks for the UI 0.2.x line used the
-Harness `0.2.2-alpha.3` source build at commit `8bd0733` and the `satellite` 0.2.x
-line as their validation baseline, not as an exclusive installation requirement.
-Other hosts within the installation range still need the required public interfaces;
-a matching version number alone does not prove API compatibility. Not every version
-in the range has been tested. The release has not yet been installation-verified in
-a profile: these checks are not a live settings-page acceptance.
-
-Install the functional plugin from GitHub before this package; the functional plugin does
-not require this package, so the release order is functional plugin → UI.
-
-Install through the Harness **Plugins** page. The page is mounted only while the
-functional `satellite-node` settings namespace is served. Unknown, unavailable,
-prerelease or incompatible versions fail closed with a retry action.
+The settings page requires the `satellite-node` settings service. If the UI cannot
+verify the Satellite plugin version, editing stays disabled until the check succeeds.
+The stable-version requirement applies to Satellite only. DSH release candidates are supported.
 
 ## Plugin roles
 
@@ -58,8 +43,7 @@ Inherited deployment defaults are not deleted by profile cleanup.
 
 The page mounts the native Typert Remote `satelliteRoles.describe()` contribution
 and validates its versioned JSON response; it adds no HTTP server or custom transport.
-This no-argument `src-json` result path targets the Host `0.2.2-alpha.3` public contract,
-not a generated strict result codec. Role descriptions reload when opening the page or
+Role descriptions reload when opening the page or
 using **Reload role descriptions**; extension changes are not pushed live. Update both
 packages together: an older functional plugin without this service remains read-only.
 
