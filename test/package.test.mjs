@@ -20,8 +20,17 @@ const HOOKS = [
 const MAIN_RANGE = '>=0.2.0 <0.3.0'
 
 test('宿主安装范围不锁定测试版本，且与锁文件一致', () => {
-  assert.equal(manifest.engines.dsh, '>=0.2.2-alpha.3 <0.3.0')
+  assert.equal(manifest.engines.dsh, '>=0.2.2-alpha.3 <0.4.0')
   assert.equal(lock.packages[''].engines.dsh, manifest.engines.dsh)
+  // 宿主客户端依赖与 engines 同步放宽：0.3.x 宿主也在安装范围内。
+  for (const name of [
+    '@deepseek-ai/dsh-client-locale',
+    '@deepseek-ai/dsh-client-ui-renderer',
+    '@deepseek-ai/dsh-client-ui-settings',
+  ]) {
+    assert.equal(manifest.peerDependencies?.[name], '>=0.2.2-alpha.3 <0.4', name)
+    assert.equal(lock.packages[''].peerDependencies?.[name], manifest.peerDependencies[name], `${name} 锁文件范围`)
+  }
 })
 
 test('不声明任何安装/发布生命周期钩子', () => {
