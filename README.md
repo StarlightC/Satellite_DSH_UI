@@ -5,7 +5,7 @@ package.
 
 ## Scope and requirements
 
-- Node.js `>=24.9.0`; the Harness installation range is `>=0.2.2-alpha.3 <0.3.0`, including `0.2.2-rc.1`. It is not pinned to a single host version or source commit.
+- Node.js `>=24.9.0`; the Harness installation range is `>=0.2.2-alpha.3 <0.4.0` (adds `0.3.x` support), including `0.2.2-rc.1`. It is not pinned to a single host version or source commit.
 - Installed, enabled `satellite` at a stable version `>=0.2.0 <0.3.0`. Older `0.1.x`
   releases are not supported. Install the
   functional plugin from its GitHub repository first: it is not distributed through npm.
@@ -13,7 +13,7 @@ package.
   outside the range, so it has to be resolvable wherever this package is installed.
 - Changes affect **the entire current profile**, not just the open project.
 
-The type/build and headless contract checks for this UI 0.2.0 release used the
+The type/build and headless contract checks for the UI 0.2.x line used the
 Harness `0.2.2-alpha.3` source build at commit `8bd0733` and the `satellite` 0.2.x
 line as their validation baseline, not as an exclusive installation requirement.
 Other hosts within the installation range still need the required public interfaces;
