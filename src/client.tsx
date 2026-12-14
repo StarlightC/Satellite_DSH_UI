@@ -11,7 +11,7 @@
  * 角色名称只读，不提供新增角色；有效目录中未定义的旧路由仅允许显式清理 routes。
  * 缺失或非法目录不能证明角色是否绑定，保留所有配置并禁止写入。
  *
- * provider/model 的候选来自宿主的实时模型目录 `remote.session.modelCatalog()`：
+ * provider/model 的候选来自宿主的实时模型目录 `remote.models.catalog()`（0.2 使用 `remote.session.modelCatalog()`）：
  *   成功 → response.value.groups（分组） / response.value.failures（部分 provider 取不到）
  *   失败 → response.ok === false
  * 目录不可用（服务缺失、抛错、空目录）时降级为文本输入；下拉的选项**只来自目录**，外加一个
@@ -37,14 +37,8 @@ import { createRoleReader } from './role-remote.js'
 import { en, zh, type Translate } from './client-locales.js'
 
 export const name = 'satellite-ui/client'
-/**
- * 硬依赖。`remote` 是目录提供方：本页的 provider/model 下拉要用它，因此**进 inject**，
- * 与官方设置页（`ui-settings-subagent` 的 `['slots','locale','remote','remote.session','configForms']`）
- * 同一原则——目录只有调用级失败时才降级为文本输入，服务本身缺失时不该退化成文本输入。
- */
-// `remote.session` 是官方设置页同款的依赖：模型目录挂在 session 命名空间上，
-// 只注入 `remote` 拿不到它（会一直降级为文本输入）。
-export const inject = ['slots', 'locale', 'configForms', 'settingsSchema', 'remote', 'remote.session', 'remote.pluginManager']
+// The catalog namespace changed in 0.3. Resolve it at read time so either host can mount.
+export const inject = ['slots', 'locale', 'configForms', 'settingsSchema', 'remote', 'remote.pluginManager']
 
 /** 本页面的字典命名空间，也是设置页条目的 locale。 */
 const NS = 'satellite-ui'
@@ -325,13 +319,7 @@ function createSurface(ctx: Context): Surface {
   }
   return {
     readRoles: createRoleReader(ctx),
-    async compatible() {
-      const manager = ctx.get('remote.pluginManager') as { listBundles(): Promise<{ ok: boolean; value?: Array<{ name: string; version?: string; installed: boolean; enabled: boolean }> }> } | undefined
-      if (!manager) return false
-      const response = await manager.listBundles()
-      const main = response.ok ? response.value?.find((entry) => entry.name === 'satellite') : undefined
-      return main?.installed === true && main.enabled === true && satisfiesRange(main.version)
-    },
+    compatible: () => bundleCompatible(ctx),
     read,
     subscribe(listener) {
       const offForm = scope().subscribe(listener)
@@ -371,7 +359,7 @@ function normalizeGroups(raw: unknown): CatalogGroup[] {
 /**
  * 用给定的 ctx 建一个目录读取面。
  *
- * `remote` 服务或 `remote.session.modelCatalog` 方法不存在、抛错、返回形状不符，
+ * 目录服务或读取方法不存在、抛错、返回形状不符，
  * 以及目录里一个 provider 都没有时，都返回 `{status:'error'}`，调用方据此降级为
  * 文本输入——空目录的 `<select>` 会让人无法录入新值，所以也算不可用。
  */
@@ -379,12 +367,13 @@ function createCatalog(ctx: Context): Catalog {
   return {
     async load(): Promise<CatalogState> {
       try {
-        const nested = (ctx.get('remote') as { session?: { modelCatalog?: unknown } } | undefined)?.session
-        const direct = ctx.get('remote.session') as { modelCatalog?: unknown } | undefined
-        const session = direct ?? nested
-        const call = session?.modelCatalog
+        const remote = ctx.get('remote') as { models?: { catalog?: unknown }; session?: { modelCatalog?: unknown } }
+        const models = ctx.get('remote.models') as { catalog?: unknown } | undefined
+        const current = models ?? remote?.models
+        const session = current ? undefined : (ctx.get('remote.session') as { modelCatalog?: unknown } | undefined) ?? remote?.session
+        const call = current ? current.catalog : session?.modelCatalog
         if (typeof call !== 'function') return { status: 'error' }
-        const response = (await (call as () => Promise<unknown>).call(session)) as
+        const response = (await (call as () => Promise<unknown>).call(current ?? session)) as
           | { ok?: unknown; value?: { groups?: unknown; failures?: unknown } }
           | undefined
         if (response === null || typeof response !== 'object' || response.ok !== true) return { status: 'error' }

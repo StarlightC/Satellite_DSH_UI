@@ -92,6 +92,7 @@ function host({ configForms, remote } = {}) {
       if (name === 'configForms') return configForms
       if (name === 'settingsSchema') return schemaService
       if (name === 'remote.satelliteRoles') return remote?.satelliteRoles
+      if (name === 'remote.models') return remote?.models
       if (name === 'remote') return remote
       if (name === 'remote.pluginManager') return remote?.pluginManager ?? { listBundles: async () => ({ ok: true, value: [{ name: 'satellite', version: '0.2.0', installed: true, enabled: true }] }) }
       return undefined
@@ -362,12 +363,9 @@ test('lib/client.js 开头就是宿主模块工厂包装，id 为 satellite-ui',
 test('工厂导出 apply 与插槽声明，且只外置 react', () => {
   const { exports } = loadFactory()
   assert.equal(exports.name, 'satellite-ui/client')
-  // `remote` 与 `remote.session` 都是硬依赖：模型目录挂在 session 命名空间上，
-  // 只注入 `remote` 拿不到 `modelCatalog`（会一直降级为文本输入）；
-  // 只有**调用级**失败（目录抛错/为空）才降级。
   assert.equal(
     JSON.stringify(exports.inject),
-    JSON.stringify(['slots', 'locale', 'configForms', 'settingsSchema', 'remote', 'remote.session', 'remote.pluginManager']),
+    JSON.stringify(['slots', 'locale', 'configForms', 'settingsSchema', 'remote', 'remote.pluginManager']),
   )
   assert.equal(typeof exports.apply, 'function')
   assert.ok(!/require\(["']\.\/client-styles/.test(bundle), 'styles 应内联进产物')
@@ -1419,4 +1417,15 @@ test('设置页分页：只有 Android 行被服务时也能单独显示该页',
   const tabs = findAll(harness.tree, 'button').filter((node) => node.props?.role === 'tab')
   assert.deepEqual(tabs.map((node) => node.props?.['data-page']), ['android'])
   assert.equal(findAll(harness.tree, 'input').some((node) => node.props?.['data-field'] === 'adbPath'), true)
+})
+
+test('DSH 0.3 uses models.catalog even when the session service is present', async () => {
+  const state = settingsHost(DEFAULT_VALUE)
+  let reads = 0
+  const app = await mount({ configForms: state.configForms, remote: {
+    models: { catalog: async () => { reads++; return CATALOG } },
+    session: {},
+  } })
+  assert.ok(reads > 0)
+  assert.ok(findAll(app.tree(), 'select').length > 0)
 })

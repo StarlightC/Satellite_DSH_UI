@@ -144,14 +144,13 @@ tags, pushes and publishes nothing by itself.
 
 ## Version range
 
-`SUPPORTED_MAIN_RANGE` in `src/index.ts` must stay in sync with the `satellite` entry in
-`peerDependencies`. `satellite` is the only optional peer (`peerDependenciesMeta`): it is
-distributed from GitHub rather than npm, so `npm ci` must not require it, while the Host
-half still throws when it resolves no version — an install without the functional plugin
-fails at load rather than degrading. The root `peerDependenciesMeta` in
-`package-lock.json` must match `package.json`; `test/package.test.mjs` asserts that
-consistency so `npm ci` and the manifest cannot drift. In this checkout both packages are
-linked into the same profile, which satisfies the runtime peer locally; publishing must go
-functional plugin first. The version lookup tries, in order: this package's own location, the sibling
-directory `../satellite` in a checkout, and `DSH_PROFILE_DIR` (needed when the profile links the
-package instead of installing it).
+Keep `engines.dsh` and DSH peers aligned at `>=0.2.2-alpha.3 <0.3 || >=0.3.0-alpha.1 <0.4`.
+The second interval explicitly admits `0.3.0-rc.1` under npm prerelease rules.
+The client reads the model catalog through `models.catalog()` on DSH 0.3.x and
+falls back to `session.modelCatalog()` on older hosts.
+
+`SUPPORTED_MAIN_RANGE` in `src/compat.ts` checks the stable Satellite plugin version
+independently of DSH. Keep it aligned with the `satellite` peer. This peer is optional
+for npm because Satellite ships through GitHub, but required at runtime.
+When `DSH_PROFILE_DIR` is set, resolve Satellite only from that profile.
+Otherwise try the UI package location, then the sibling checkouts `../Satellite_DSH` and `../satellite`.

@@ -1,3 +1,4 @@
+import { satisfies } from 'semver'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -20,17 +21,17 @@ const HOOKS = [
 const MAIN_RANGE = '>=0.2.0 <0.3.0'
 
 test('宿主安装范围不锁定测试版本，且与锁文件一致', () => {
-  assert.equal(manifest.engines.dsh, '>=0.2.2-alpha.3 <0.4.0')
-  assert.equal(lock.packages[''].engines.dsh, manifest.engines.dsh)
-  // 宿主客户端依赖与 engines 同步放宽：0.3.x 宿主也在安装范围内。
-  for (const name of [
-    '@deepseek-ai/dsh-client-locale',
-    '@deepseek-ai/dsh-client-ui-renderer',
-    '@deepseek-ai/dsh-client-ui-settings',
-  ]) {
-    assert.equal(manifest.peerDependencies?.[name], '>=0.2.2-alpha.3 <0.4', name)
-    assert.equal(lock.packages[''].peerDependencies?.[name], manifest.peerDependencies[name], `${name} 锁文件范围`)
+  const { engines, peerDependencies, devDependencies } = manifest
+  for (const version of ['0.2.2-alpha.3', '0.2.2-rc.1', '0.3.0-alpha.1', '0.3.0-rc.1', '0.3.0', '0.3.1']) {
+    assert.ok(satisfies(version, engines.dsh), version)
   }
+  assert.equal(satisfies('0.4.0', engines.dsh), false)
+  for (const [name, range] of Object.entries(peerDependencies)) {
+    if (name.startsWith('@deepseek-ai/dsh-')) assert.equal(range, engines.dsh)
+    if (name.startsWith('@deepseek-ai/')) assert.ok(satisfies(devDependencies[name], range), name)
+    assert.equal(lock.packages[''].peerDependencies[name], range)
+  }
+  assert.equal(lock.packages[''].engines.dsh, manifest.engines.dsh)
 })
 
 test('不声明任何安装/发布生命周期钩子', () => {

@@ -18,10 +18,9 @@ export { SUPPORTED_MAIN_RANGE, satisfiesRange } from './compat.js'
 /**
  * 读取已安装的主插件版本；解析不到时返回 undefined。
  *
- * 依次尝试三种基准，覆盖三种真实安装形态：
+ * 指定 DSH_PROFILE_DIR 时仅从该 profile 解析，否则依次尝试：
  * 1. 从本包位置按包名解析（主插件作为普通依赖安装在 node_modules 时）；
- * 2. 仓库内的兄弟目录 `../Satellite_DSH`（开发时两个仓库并排；旧布局的 `../satellite` 也兼容）；
- * 3. profile 目录（profile 用 `link:` 链接本包时，只有 profile 的 node_modules 里才有 `satellite`）。
+ * 2. 仓库内的兄弟目录 `../Satellite_DSH`（开发时两个仓库并排；旧布局的 `../satellite` 也兼容）。
  */
 export function readMainVersion(): string | undefined {
   const sibling = new URL('../../Satellite_DSH/package.json', import.meta.url).href
